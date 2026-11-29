@@ -197,4 +197,202 @@ func testWebApplicationTypeResolver(t *testing.T, context spec.G, it spec.S) {
 			Expect(err).To(HaveOccurred())
 		})
 	})
+
+	context("virtual threads", func() {
+
+		detect := func(contents map[string]string) bool {
+			dir, err := os.MkdirTemp(path, "configuration")
+			Expect(err).NotTo(HaveOccurred())
+
+			for name, fileContents := range contents {
+				Expect(os.WriteFile(filepath.Join(dir, name), []byte(fileContents), 0644)).To(Succeed())
+			}
+
+			w, err := boot.NewWebApplicationResolver(dir, dir)
+			Expect(err).NotTo(HaveOccurred())
+
+			return w.VirtualThreads
+		}
+
+		it("is not enabled without application configuration", func() {
+			Expect(detect(nil)).To(BeFalse())
+		})
+
+		it("is enabled by a literal setting in application.properties", func() {
+			Expect(detect(map[string]string{
+				"application.properties": "server.port=8080\nspring.threads.virtual.enabled=true\n",
+			})).To(BeTrue())
+		})
+
+		it("accepts the separator and spelling variants of application.properties", func() {
+			for _, contents := range []string{
+				"spring.threads.virtual.enabled: true",
+				"spring.threads.virtual.enabled:true",
+				"spring.threads.virtual.enabled   true ",
+				"  spring.threads.virtual.enabled = TRUE",
+				"spring.threads.virtual.enabled=yes",
+				"spring.threads.virtual.enabled=On",
+				"spring.threads.virtual.enabled=1",
+				"spring\\.threads\\.virtual\\.enabled=true",
+			} {
+				Expect(detect(map[string]string{"application.properties": contents})).To(BeTrue(), contents)
+			}
+		})
+
+		it("honors explicit negative settings in application.properties", func() {
+			for _, contents := range []string{
+				"spring.threads.virtual.enabled=false",
+				"spring.threads.virtual.enabled=off",
+				"spring.threads.virtual.enabled=no",
+				"spring.threads.virtual.enabled=0",
+			} {
+				Expect(detect(map[string]string{"application.properties": contents})).To(BeFalse(), contents)
+			}
+		})
+
+		it("ignores commented out settings in application.properties", func() {
+			Expect(detect(map[string]string{
+				"application.properties": "#spring.threads.virtual.enabled=true\n! spring.threads.virtual.enabled=true\n",
+			})).To(BeFalse())
+		})
+
+		it("only recognizes the exact property in application.properties", func() {
+			for _, contents := range []string{
+				"spring.threads.virtual.enabled=trueish",
+				"spring.threads.virtual.enabledx=true",
+				"x.spring.threads.virtual.enabled=true",
+				"spring.threads.virtual.enabled",
+				"spring.threads.virtual.enabled=true # enable virtual threads",
+			} {
+				Expect(detect(map[string]string{"application.properties": contents})).To(BeFalse(), contents)
+			}
+		})
+
+		it("applies last declaration wins semantics within application.properties", func() {
+			Expect(detect(map[string]string{
+				"application.properties": "spring.threads.virtual.enabled=false\nspring.threads.virtual.enabled=true\n",
+			})).To(BeTrue())
+
+			Expect(detect(map[string]string{
+				"application.properties": "spring.threads.virtual.enabled=true\nspring.threads.virtual.enabled=false\n",
+			})).To(BeFalse())
+		})
+
+		it("is enabled by a nested mapping in application.yml", func() {
+			Expect(detect(map[string]string{
+				"application.yml": "server:\n  port: 8080\nspring:\n  threads:\n    virtual:\n      enabled: true\n",
+			})).To(BeTrue())
+		})
+
+		it("is enabled by a flattened key and value spellings in application.yml", func() {
+			for _, contents := range []string{
+				"\"spring.threads.virtual.enabled\": true",
+				"'spring.threads.virtual.enabled': 'TRUE'",
+				"spring.threads.virtual.enabled: yes",
+				"spring.threads.virtual.enabled: 1",
+			} {
+				Expect(detect(map[string]string{"application.yml": contents})).To(BeTrue(), contents)
+			}
+		})
+
+		it("honors explicit negative settings in application.yml", func() {
+			for _, contents := range []string{
+				"spring:\n  threads:\n    virtual:\n      enabled: false",
+				"spring:\n  threads:\n    virtual:\n      enabled: \"no\"",
+				"spring:\n  threads:\n    virtual:\n      enabled: off",
+			} {
+				Expect(detect(map[string]string{"application.yml": contents})).To(BeFalse(), contents)
+			}
+		})
+
+		it("ignores profile conditional documents in application.yml", func() {
+			Expect(detect(map[string]string{
+				"application.yml": "---\nspring:\n  config:\n    activate:\n      on-profile: production\n  threads:\n    virtual:\n      enabled: true\n",
+			})).To(BeFalse())
+
+			Expect(detect(map[string]string{
+				"application.yml": "---\nspring:\n  profiles: production\n  threads:\n    virtual:\n      enabled: true\n",
+			})).To(BeFalse())
+		})
+
+		it("keeps unconditional document settings when other documents are profile gated", func() {
+			Expect(detect(map[string]string{
+				"application.yml": "spring:\n  threads:\n    virtual:\n      enabled: true\n---\nspring:\n  config:\n    activate:\n      on-profile: production\n  threads:\n    virtual:\n      enabled: false\n",
+			})).To(BeTrue())
+		})
+
+		it("applies later document overrides for unconditional settings in application.yml", func() {
+			Expect(detect(map[string]string{
+				"application.yml": "---\nspring.threads.virtual.enabled: true\n---\nspring.threads.virtual.enabled: false\n",
+			})).To(BeFalse())
+
+			Expect(detect(map[string]string{
+				"application.yml": "---\nspring.threads.virtual.enabled: false\n---\nspring.threads.virtual.enabled: true\n",
+			})).To(BeTrue())
+		})
+
+		it("does not treat active or included profiles as document conditions", func() {
+			Expect(detect(map[string]string{
+				"application.yml": "spring:\n  profiles:\n    active: development\n  threads:\n    virtual:\n      enabled: true\n",
+			})).To(BeTrue())
+		})
+
+		it("resolves unrecognizable values in application.yml as not enabled", func() {
+			for _, contents := range []string{
+				"spring:\n  threads:\n    virtual:\n      enabled: tru3",
+				"spring:\n  threads:\n    virtual:\n      enabled: ${VT:false}",
+				"spring:\n  threads:\n    virtual:\n      enabled:\n        - true",
+				"spring:\n  threads: broken: yaml: [\n",
+			} {
+				Expect(detect(map[string]string{"application.yml": contents})).To(BeFalse(), contents)
+			}
+		})
+
+		it("falls back to application.yaml", func() {
+			Expect(detect(map[string]string{
+				"application.yaml": "spring:\n  threads:\n    virtual:\n      enabled: true\n",
+			})).To(BeTrue())
+		})
+
+		it("does not interpret line continuations or unicode escapes in application.properties", func() {
+			Expect(detect(map[string]string{
+				"application.properties": "spring.threads.virtual.enabled=tr\\\nue\n",
+			})).To(BeFalse())
+
+			Expect(detect(map[string]string{
+				"application.properties": "\\u0073pring.threads.virtual.enabled=true\n",
+			})).To(BeFalse())
+		})
+
+		it("does not strip inline comments from values in application.properties", func() {
+			Expect(detect(map[string]string{
+				"application.properties": "spring.threads.virtual.enabled=true # enable virtual threads\n",
+			})).To(BeFalse())
+		})
+
+		it("lets a declaration with an unusable value settle the outcome instead of deferring to lower precedence files", func() {
+			Expect(detect(map[string]string{
+				"application.properties": "spring.threads.virtual.enabled=tru3\n",
+				"application.yml":        "spring.threads.virtual.enabled: true\n",
+			})).To(BeFalse())
+
+			Expect(detect(map[string]string{
+				"application.yml":  "spring.threads.virtual.enabled: tru3\n",
+				"application.yaml": "spring.threads.virtual.enabled: true\n",
+			})).To(BeFalse())
+		})
+
+		it("gives application.properties precedence over application.yml", func() {
+			Expect(detect(map[string]string{
+				"application.properties": "spring.threads.virtual.enabled=false\n",
+				"application.yml":        "spring.threads.virtual.enabled: true\n",
+			})).To(BeFalse())
+
+			Expect(detect(map[string]string{
+				"application.properties": "server.port=8080\n",
+				"application.yml":        "spring.threads.virtual.enabled: true\n",
+				"application.yaml":       "spring.threads.virtual.enabled: false\n",
+			})).To(BeTrue())
+		})
+	})
 }

@@ -111,4 +111,19 @@ func testWebApplicationType(t *testing.T, context spec.G, it spec.S) {
 		Expect(layer.LaunchEnvironment["BPL_JVM_THREAD_COUNT.default"]).To(Equal("250"))
 	})
 
+	it("contributes Servlet application type configuration with virtual threads enabled", func() {
+		w.Resolver.Classes[boot.JakartaServlet] = nil
+		w.Resolver.Classes[boot.ConfigurableWebApplicationContextIndicatorClass] = nil
+		w.Resolver.VirtualThreads = true
+
+		layer, err := ctx.Layers.Layer("test-layer")
+		Expect(err).NotTo(HaveOccurred())
+
+		layer, err = w.Contribute(layer)
+		Expect(err).NotTo(HaveOccurred())
+
+		Expect(layer.Launch).To(BeTrue())
+		Expect(layer.LaunchEnvironment["BPL_JVM_THREAD_COUNT.default"]).To(Equal("50"))
+	})
+
 }
