@@ -49,6 +49,10 @@ var ServletIndicatorClasses = []string{
 
 type WebApplicationTypeResolver struct {
 	Classes map[string]interface{}
+
+	// VirtualThreads indicates whether the application configuration packaged into the application
+	// statically enables the VirtualThreadsProperty. See detectVirtualThreads for the exact scope.
+	VirtualThreads bool
 }
 
 type result struct {
@@ -132,6 +136,8 @@ func NewWebApplicationResolver(classes string, lib string) (WebApplicationTypeRe
 			w.Classes[class] = class
 		}
 	}
+
+	w.VirtualThreads = detectVirtualThreads(classes)
 
 	return w, nil
 }

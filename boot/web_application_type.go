@@ -32,6 +32,16 @@ type WebApplicationType struct {
 	Resolver         WebApplicationTypeResolver
 }
 
+const (
+	// Default values contributed to BPL_JVM_THREAD_COUNT and consumed by the JVM memory calculator.
+	// 50 is used for non-web and reactive applications, and for servlet applications that serve
+	// requests on virtual threads, where far fewer platform threads have to be accounted for.
+	reducedThreadCount = "50"
+
+	// Servlet applications on platform threads are sized for the default Tomcat maximum.
+	servletThreadCount = "250"
+)
+
 func NewWebApplicationType(applicationPath string, resolver WebApplicationTypeResolver) (WebApplicationType, error) {
 	files, err := sherpa.NewFileListing(applicationPath)
 	if err != nil {
@@ -68,17 +78,24 @@ func (w WebApplicationType) Contribute(layer libcnb.Layer) (libcnb.Layer, error)
 	w.LayerContributor.Logger = w.Logger
 
 	return w.LayerContributor.Contribute(layer, func() (libcnb.Layer, error) {
+		threadCount := reducedThreadCount
+
 		switch w.Resolver.Resolve() {
 		case None:
 			w.Logger.Body("Non-web application detected")
-			layer.LaunchEnvironment.Default("BPL_JVM_THREAD_COUNT", "50")
 		case Reactive:
 			w.Logger.Body("Reactive web application detected")
-			layer.LaunchEnvironment.Default("BPL_JVM_THREAD_COUNT", "50")
 		case Servlet:
+			threadCount = servletThreadCount
 			w.Logger.Body("Servlet web application detected")
-			layer.LaunchEnvironment.Default("BPL_JVM_THREAD_COUNT", "250")
+
+			if w.Resolver.VirtualThreads {
+				threadCount = reducedThreadCount
+				w.Logger.Body("Virtual threads enabled, reducing thread count")
+			}
 		}
+
+		layer.LaunchEnvironment.Default("BPL_JVM_THREAD_COUNT", threadCount)
 
 		return layer, nil
 	})
