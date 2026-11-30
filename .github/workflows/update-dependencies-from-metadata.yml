@@ -85,7 +85,7 @@ jobs:
           shopt -s inherit_errexit
 
           has_warnings="false"
-          warnerr=$(grep -iE "warning|error" /tmp/retrieve-output.log | grep -v "go: downloading")
+          warnerr=$(grep -iE "warning|error" /tmp/retrieve-output.log | grep -v "go: downloading" || true)
           if [ -n "$warnerr" ]; then
             has_warnings="true"
             echo "Warnings or errors detected in retrieve output:"
