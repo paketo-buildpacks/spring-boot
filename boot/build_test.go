@@ -721,6 +721,7 @@ Spring-Boot-Lib: BOOT-INF/lib
 			_ = os.Unsetenv("BP_SPRING_CLOUD_BINDINGS_DISABLED")
 			_ = os.Unsetenv("BP_SPRING_AOT_ENABLED")
 			_ = os.Unsetenv("TRAINING_RUN_JAVA_TOOL_OPTIONS")
+			_ = os.Unsetenv("JAVA_TOOL_OPTIONS")
 		})
 
 		ctx.Buildpack.API = "0.6"
@@ -851,6 +852,44 @@ Spring-Boot-Lib: BOOT-INF/lib
 
 			Expect(result.Layers[2].Name()).To(Equal("helper"))
 			Expect(result.Layers[2].(libpak.HelperLayerContributor).Names).To(Equal([]string{"performance"}))
+		})
+
+		it("carries JAVA_TOOL_OPTIONS to launch when TRAINING_RUN_JAVA_TOOL_OPTIONS is not set", func() {
+			t.Setenv("JAVA_TOOL_OPTIONS", "build-opt")
+
+			Expect(os.WriteFile(filepath.Join(ctx.Application.Path, "META-INF", "MANIFEST.MF"), []byte(`
+			Spring-Boot-Version: 3.3.1
+			Start-Class: test-class
+			Spring-Boot-Classes: BOOT-INF/classes
+			Spring-Boot-Lib: BOOT-INF/lib
+			`), 0644)).To(Succeed())
+
+			result, err := build.Build(ctx)
+			Expect(err).NotTo(HaveOccurred())
+
+			springPerformanceLayer := result.Layers[0].(boot.SpringPerformance)
+			Expect(springPerformanceLayer.TrainingRunJavaToolOptions).To(Equal("build-opt"))
+			Expect(springPerformanceLayer.JavaToolOptions).To(Equal("build-opt"))
+		})
+
+		it("does not carry JAVA_TOOL_OPTIONS to launch when TRAINING_RUN_JAVA_TOOL_OPTIONS is set", func() {
+			t.Setenv("JAVA_TOOL_OPTIONS", "build-opt")
+			t.Setenv("TRAINING_RUN_JAVA_TOOL_OPTIONS", "user-cds-opt")
+
+			Expect(os.WriteFile(filepath.Join(ctx.Application.Path, "META-INF", "MANIFEST.MF"), []byte(`
+			Spring-Boot-Version: 3.3.1
+			Start-Class: test-class
+			Spring-Boot-Classes: BOOT-INF/classes
+			Spring-Boot-Lib: BOOT-INF/lib
+			`), 0644)).To(Succeed())
+
+			result, err := build.Build(ctx)
+			Expect(err).NotTo(HaveOccurred())
+
+			springPerformanceLayer := result.Layers[0].(boot.SpringPerformance)
+			Expect(springPerformanceLayer.TrainingRunJavaToolOptions).To(Equal("user-cds-opt"))
+			// the cache was not recorded with JAVA_TOOL_OPTIONS, and build-only flags must stay out of launch
+			Expect(springPerformanceLayer.JavaToolOptions).To(BeEmpty())
 		})
 
 	})
