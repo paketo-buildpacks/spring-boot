@@ -354,14 +354,14 @@ func testWebApplicationTypeResolver(t *testing.T, context spec.G, it spec.S) {
 			})).To(BeTrue())
 		})
 
-		it("does not interpret line continuations or unicode escapes in application.properties", func() {
+		it("matches java.util.Properties semantics for continuations and escaped keys", func() {
 			Expect(detect(map[string]string{
 				"application.properties": "spring.threads.virtual.enabled=tr\\\nue\n",
-			})).To(BeFalse())
+			})).To(BeTrue())
 
 			Expect(detect(map[string]string{
 				"application.properties": "\\u0073pring.threads.virtual.enabled=true\n",
-			})).To(BeFalse())
+			})).To(BeTrue())
 		})
 
 		it("does not strip inline comments from values in application.properties", func() {

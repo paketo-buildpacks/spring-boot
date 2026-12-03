@@ -17,15 +17,14 @@
 package boot
 
 import (
-	"bufio"
 	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"strings"
-	"unicode"
 
+	"github.com/magiconair/properties"
 	"gopkg.in/yaml.v3"
 )
 
@@ -59,12 +58,12 @@ var yamlProfileActivationKeys = []string{
 // ignored, and anything unparseable or not clearly recognized resolves to false so that the
 // conservative default thread count is preserved.
 func detectVirtualThreads(classesDir string) bool {
-	if enabled, ok := propertiesFileVirtualThreadsSetting(filepath.Join(classesDir, applicationPropertiesFile)); ok {
+	if enabled, declared := propertiesFileVirtualThreadsSetting(filepath.Join(classesDir, applicationPropertiesFile)); declared {
 		return enabled
 	}
 
 	for _, file := range []string{applicationYMLFile, applicationYAMLFile} {
-		if enabled, ok := yamlFileVirtualThreadsSetting(filepath.Join(classesDir, file)); ok {
+		if enabled, declared := yamlFileVirtualThreadsSetting(filepath.Join(classesDir, file)); declared {
 			return enabled
 		}
 	}
@@ -73,99 +72,31 @@ func detectVirtualThreads(classesDir string) bool {
 }
 
 // propertiesFileVirtualThreadsSetting looks for VirtualThreadsProperty in a .properties formatted
-// file, returning the resulting setting and whether the property is declared at all. Once a file
-// declares the property, it owns the outcome even when the declared value cannot be interpreted
-// (Spring would fail to bind such a value anyway, so settling on disabled never falls through to a
-// lower-precedence file). Multiple declarations follow java.util.Properties semantics: the last one
-// wins. Malformed or unreadable input yields not-declared so detection keeps today's default.
+// file, returning the resulting setting and whether the property is declared at all. Parsing is
+// delegated to magiconair/properties, the same library the rest of this buildpack uses for
+// manifest handling, so escapes, continuations, separators and last-declaration-wins behave exactly
+// like java.util.Properties. Once a file declares the property, it owns the outcome even when the
+// declared value cannot be interpreted (Spring would fail to bind such a value anyway), so the
+// result never silently defers to a lower-precedence file. A malformed or unreadable file yields
+// not-declared so detection keeps today's default.
 func propertiesFileVirtualThreadsSetting(path string) (bool, bool) {
-	f, err := os.Open(path)
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return false, false
 	}
-	defer func() { _ = f.Close() }()
 
-	enabled := false
-	declared := false
-
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		key, value, ok := parsePropertiesLine(scanner.Text())
-		if !ok || key != VirtualThreadsProperty {
-			continue
-		}
-
-		v, ok := booleanValue(value)
-		enabled = ok && v
-		declared = true
-	}
-	if err := scanner.Err(); err != nil {
+	p, err := properties.Load(b, properties.UTF8)
+	if err != nil {
 		return false, false
 	}
 
-	return enabled, declared
-}
-
-// parsePropertiesLine splits a single java.util.Properties style line into its key and value.
-// Blank lines and '#' or '!' comment lines are rejected. The key ends at the first unescaped '=' ,
-// ':' or whitespace: a following '=' or ':' (or just whitespace, which is also a valid separator)
-// introduces the value; a key ending the line without either has no value and is rejected.
-// Backslash escapes neutralize the character that follows them while searching for the key
-// terminator, so escaped separators cannot cause a spurious key match. Following
-// java.util.Properties.load semantics, a '#' inside the value is part of the value, so unusual
-// spellings simply resolve to an unrecognized boolean and leave detection untouched. Line
-// continuations and unicode escapes are not supported.
-func parsePropertiesLine(line string) (string, string, bool) {
-	trimmed := strings.TrimLeftFunc(line, unicode.IsSpace)
-	if trimmed == "" || strings.HasPrefix(trimmed, "#") || strings.HasPrefix(trimmed, "!") {
-		return "", "", false
+	value, found := p.Get(VirtualThreadsProperty)
+	if !found {
+		return false, false
 	}
 
-	runes := []rune(trimmed)
-
-	end := 0
-	for end < len(runes) {
-		r := runes[end]
-		if r == '\\' {
-			end += 2
-			continue
-		}
-		if r == '=' || r == ':' || unicode.IsSpace(r) {
-			break
-		}
-		end++
-	}
-	if end > len(runes) {
-		end = len(runes)
-	}
-
-	var key strings.Builder
-	for j := 0; j < end; j++ {
-		if runes[j] == '\\' && j+1 < end {
-			j++
-		}
-		key.WriteRune(runes[j])
-	}
-
-	i := end
-	for i < len(runes) && unicode.IsSpace(runes[i]) {
-		i++
-	}
-
-	separator := false
-	if i < len(runes) && (runes[i] == '=' || runes[i] == ':') {
-		separator = true
-		i++
-		for i < len(runes) && unicode.IsSpace(runes[i]) {
-			i++
-		}
-	}
-
-	if !separator && i >= len(runes) {
-		return "", "", false
-	}
-
-	return key.String(), string(runes[i:]), true
+	enabled, ok := booleanValue(fmt.Sprint(value))
+	return ok && enabled, true
 }
 
 // yamlFileVirtualThreadsSetting looks for VirtualThreadsProperty in a YAML formatted Spring Boot
@@ -258,7 +189,7 @@ func profileConditionalDocument(flat map[string]interface{}) bool {
 }
 
 // booleanValue accepts the textual boolean spellings that Spring Boot converts to true and false,
-// reporting unrecognized text so that callers treat it as an unset value.
+// reporting unrecognized text so callers can distinguish an enabled declaration from a broken one.
 func booleanValue(text string) (bool, bool) {
 	switch strings.ToLower(strings.TrimSpace(text)) {
 	case "true", "on", "yes", "1":
