@@ -50,9 +50,35 @@ var ServletIndicatorClasses = []string{
 type WebApplicationTypeResolver struct {
 	Classes map[string]interface{}
 
-	// VirtualThreads indicates whether the application configuration packaged into the application
-	// statically enables the VirtualThreadsProperty. See detectVirtualThreads for the exact scope.
+	// VirtualThreads is the settled decision consumed when contributing
+	// BPL_JVM_THREAD_COUNT: the packaged configuration asked for virtual threads and
+	// the JVM shipping into the image can honour it. Written once during construction.
 	VirtualThreads bool
+
+	// JavaGateNotice, when non-empty, explains for build logs why a requested
+	// reduction was withheld (runtime too old vs undeployed-JVM unresolvable).
+	JavaGateNotice string
+}
+
+// MinJavaMajorForVirtualThreads is the first JDK release on which Spring Boot honours
+// spring.threads.virtual.enabled. Applications running on older JVMs serve requests on platform
+// threads regardless of the property and must keep the default stack reservation.
+const MinJavaMajorForVirtualThreads = 21
+
+// decideVirtualThreadSupport interprets a contributed-runtime probe on behalf of a requested
+// virtual-thread configuration: reduce only for successfully resolved Java >= MinJavaMajorForVirtualThreads,
+// otherwise record nothing (true caller guards skip logging entirely since nothing was requested)
+// … callers pairing with a request guard; returned notice distinguishes confirmed-too-old from
+// an undetermined runtime. Pure: input = probe outputs, output = (reduce?, operator notice).
+func decideVirtualThreadSupport(javaMajor int, probeErr error) (bool, string) {
+	if probeErr == nil && javaMajor >= MinJavaMajorForVirtualThreads {
+		return true, ""
+	}
+	reason := fmt.Sprintf("detected Java %d", javaMajor)
+	if probeErr != nil {
+		reason = fmt.Sprintf("deployed JVM version undetermined (%v)", probeErr)
+	}
+	return false, fmt.Sprintf("Virtual threads were requested, but %s requires Java %d or newer; %s; keeping the default thread count", VirtualThreadsProperty, MinJavaMajorForVirtualThreads, reason)
 }
 
 type result struct {
@@ -137,7 +163,14 @@ func NewWebApplicationResolver(classes string, lib string) (WebApplicationTypeRe
 		}
 	}
 
-	w.VirtualThreads = detectVirtualThreads(classes)
+	if detectVirtualThreadsRequested(classes) {
+		root, rootErr := sharedLayersRoot()
+		var javaMajor int
+		if rootErr == nil {
+			javaMajor, rootErr = JavaMajorVersionFromContribution(root)
+		}
+		w.VirtualThreads, w.JavaGateNotice = decideVirtualThreadSupport(javaMajor, rootErr)
+	}
 
 	return w, nil
 }

@@ -200,19 +200,47 @@ func testWebApplicationTypeResolver(t *testing.T, context spec.G, it spec.S) {
 
 	context("virtual threads", func() {
 
-		detect := func(contents map[string]string) bool {
+		jvmLayers := func(version string) {
+			root, err := os.MkdirTemp(path, "cnb-layers")
+			Expect(err).NotTo(HaveOccurred())
+			bp := filepath.Join(root, "bellsoft-liberica")
+			Expect(os.MkdirAll(bp, 0o755)).To(Succeed())
+			if version != "" {
+				Expect(os.WriteFile(filepath.Join(bp, "jre.toml"), []byte("[metadata]\nversion = \""+version+"\"\n"), 0o644)).To(Succeed())
+			}
+			t.Setenv("CNB_LAYERS_DIR", root)
+		}
+
+		newVR := func(contents map[string]string) boot.WebApplicationTypeResolver {
 			dir, err := os.MkdirTemp(path, "configuration")
 			Expect(err).NotTo(HaveOccurred())
-
 			for name, fileContents := range contents {
-				Expect(os.WriteFile(filepath.Join(dir, name), []byte(fileContents), 0644)).To(Succeed())
+				Expect(os.WriteFile(filepath.Join(dir, name), []byte(fileContents), 0o644)).To(Succeed())
 			}
-
 			w, err := boot.NewWebApplicationResolver(dir, dir)
 			Expect(err).NotTo(HaveOccurred())
-
-			return w.VirtualThreads
+			return w
 		}
+
+		detectWithJava := func(jvmVersion string, contents map[string]string) bool {
+			jvmLayers(jvmVersion)
+			return newVR(contents).VirtualThreads
+		}
+
+		detect := func(contents map[string]string) bool {
+			return detectWithJava("21.0.5", contents)
+		}
+
+		it("keeps the conservative default when the deployed runtime predates virtual-thread support", func() {
+			enabled := map[string]string{"application.properties": "spring.threads.virtual.enabled=true\n"}
+
+			Expect(detectWithJava("17.8.2", enabled)).To(BeFalse())
+
+			jvmLayers("")
+			w := newVR(enabled)
+			Expect(w.VirtualThreads).To(BeFalse(), "an unresolvable runtime must never reduce the reservation")
+			Expect(w.JavaGateNotice).To(ContainSubstring("undetermined"))
+		})
 
 		it("is not enabled without application configuration", func() {
 			Expect(detect(nil)).To(BeFalse())
@@ -394,5 +422,18 @@ func testWebApplicationTypeResolver(t *testing.T, context spec.G, it spec.S) {
 				"application.yaml":       "spring.threads.virtual.enabled: false\n",
 			})).To(BeTrue())
 		})
+
+		it("keeps the default thread count on JVMs without virtual thread support", func() {
+			contents := map[string]string{"application.properties": "spring.threads.virtual.enabled=true\n"}
+
+			for _, jvmVersion := range []string{"1.8.0_402", "11.0.24", "17.0.9", "20.0.2"} {
+				Expect(detectWithJava(jvmVersion, contents)).To(BeFalse(), jvmVersion)
+			}
+
+			for _, jvmVersion := range []string{"21.0.4", "24.0.0"} {
+				Expect(detectWithJava(jvmVersion, contents)).To(BeTrue(), jvmVersion)
+			}
+		})
+
 	})
 }

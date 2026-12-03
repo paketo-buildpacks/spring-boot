@@ -32,6 +32,7 @@ import (
 // serving requests on JDK virtual threads. Applications using virtual threads have significantly
 // fewer live platform threads at runtime, so far less stack memory needs to be reserved for them.
 // See https://github.com/paketo-buildpacks/spring-boot/issues/419
+// Spring Boot only honours the property on Java 21 or newer (see MinJavaMajorForVirtualThreads).
 const VirtualThreadsProperty = "spring.threads.virtual.enabled"
 
 const (
@@ -48,16 +49,19 @@ var yamlProfileActivationKeys = []string{
 	"spring.profiles",
 }
 
-// detectVirtualThreads implements constrained static analysis of the application configuration as
-// discussed in https://github.com/paketo-buildpacks/spring-boot/issues/419. Fully resolving Spring
-// Boot's configuration model (config locations, imports, environment contributions, and which
-// profiles will be active) is not feasible at build time, so only the literal application.properties,
-// application.yml, and application.yaml files packaged into the application are inspected, in that
-// order. The first file that explicitly sets VirtualThreadsProperty decides the outcome, mirroring
-// Spring Boot's own precedence between those files. YAML documents gated behind a profile are
-// ignored, and anything unparseable or not clearly recognized resolves to false so that the
-// conservative default thread count is preserved.
-func detectVirtualThreads(classesDir string) bool {
+// detectVirtualThreadsRequested implements constrained static analysis of the application
+// configuration as discussed in https://github.com/paketo-buildpacks/spring-boot/issues/419. Fully
+// resolving Spring Boot's configuration model (config locations, imports, environment contributions
+// and which profiles will be active) is not feasible at build time, so the analysis is limited to
+// the literal application.properties, application.yml and application.yaml files packaged into the
+// application, consulted in Spring Boot's own precedence order. The first file declaring
+// VirtualThreadsProperty owns the outcome, even when the declared value cannot be interpreted as a
+// boolean (such an application would fail to bind it at startup anyway). Profile-conditional YAML
+// documents are ignored. Anything unparseable or not
+// clearly recognized likewise resolves to not enabled, so every gap in this analysis keeps today's
+// conservative thread count. Whether the selected JVM can honour the property at all is enforced
+// separately by NewWebApplicationResolver while deciding support.
+func detectVirtualThreadsRequested(classesDir string) bool {
 	if enabled, declared := propertiesFileVirtualThreadsSetting(filepath.Join(classesDir, applicationPropertiesFile)); declared {
 		return enabled
 	}

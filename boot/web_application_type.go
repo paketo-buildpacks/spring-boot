@@ -92,6 +92,8 @@ func (w WebApplicationType) Contribute(layer libcnb.Layer) (libcnb.Layer, error)
 			if w.Resolver.VirtualThreads {
 				threadCount = reducedThreadCount
 				w.Logger.Body("Virtual threads enabled, reducing thread count")
+			} else if w.Resolver.JavaGateNotice != "" {
+				w.Logger.Body(w.Resolver.JavaGateNotice)
 			}
 		}
 
