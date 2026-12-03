@@ -31,8 +31,8 @@ import (
 // VirtualThreadsProperty is the Spring Boot property that switches the embedded web servers to
 // serving requests on JDK virtual threads. Applications using virtual threads have significantly
 // fewer live platform threads at runtime, so far less stack memory needs to be reserved for them.
-// See https://github.com/paketo-buildpacks/spring-boot/issues/419
 // Spring Boot only honours the property on Java 21 or newer (see MinJavaMajorForVirtualThreads).
+// See https://github.com/paketo-buildpacks/spring-boot/issues/419
 const VirtualThreadsProperty = "spring.threads.virtual.enabled"
 
 const (
@@ -40,6 +40,15 @@ const (
 	applicationYMLFile        = "application.yml"
 	applicationYAMLFile       = "application.yaml"
 )
+
+// profileSpecificConfigGlobs match the profile-specific Spring Boot configuration files. Their
+// activation depends on which profiles are active at runtime, something the buildpack cannot know,
+// so a mention of the property in any of them makes the whole decision unknown.
+var profileSpecificConfigGlobs = []string{
+	"application-*.properties",
+	"application-*.yml",
+	"application-*.yaml",
+}
 
 // yamlProfileActivationKeys are the configuration keys that mark a YAML document as applying only
 // under a profile (or other conditions). Which profiles are active is a runtime decision that the
@@ -57,11 +66,25 @@ var yamlProfileActivationKeys = []string{
 // application, consulted in Spring Boot's own precedence order. The first file declaring
 // VirtualThreadsProperty owns the outcome, even when the declared value cannot be interpreted as a
 // boolean (such an application would fail to bind it at startup anyway). Profile-conditional YAML
-// documents are ignored. Anything unparseable or not
+// documents are ignored, and a mention of the property in any profile-specific configuration file
+// makes the outcome unknown because activation is a runtime decision. Anything unparseable or not
 // clearly recognized likewise resolves to not enabled, so every gap in this analysis keeps today's
 // conservative thread count. Whether the selected JVM can honour the property at all is enforced
 // separately by NewWebApplicationResolver while deciding support.
+//
+// Known limitation inherited by any static snapshot: OS environment variables (relaxed binding —
+// SPRING_THREADS_VIRTUAL_ENABLED overrides spring.threads.virtual.enabled), -D system properties
+// such as those arriving via JAVA_TOOL_OPTIONS, and runtime-reachable config (GitVault etc.) all
+// outrank packaged files in Spring Boot's property order yet are invisible during the build phase.
+// A deployment that flips the value dynamically must pin BPL_JVM_THREAD_COUNT itself — the same
+// contract used for any hand-tuned sizing. Notably this cuts both ways: an env-driven flip from a
+// packaged true back to false is the one scenario with downside risk (fewer platform threads are
+// accounted than may run).
 func detectVirtualThreadsRequested(classesDir string) bool {
+	if mentioned, err := profileSpecificFilesMentionProperty(classesDir); err != nil || mentioned {
+		return false
+	}
+
 	if enabled, declared := propertiesFileVirtualThreadsSetting(filepath.Join(classesDir, applicationPropertiesFile)); declared {
 		return enabled
 	}
@@ -69,6 +92,108 @@ func detectVirtualThreadsRequested(classesDir string) bool {
 	for _, file := range []string{applicationYMLFile, applicationYAMLFile} {
 		if enabled, declared := yamlFileVirtualThreadsSetting(filepath.Join(classesDir, file)); declared {
 			return enabled
+		}
+	}
+
+	return false
+}
+
+// profileSpecificFilesMentionProperty reports whether any application-*.{properties,yml,yaml} file
+// mentions VirtualThreadsProperty anywhere, including inside profile-gated documents: with more than
+// one potentially active configuration source the effective value is unknowable at build time. Any
+// file that cannot be parsed is treated conservatively and surfaced as an error, which callers must
+// also read as "unknown".
+func profileSpecificFilesMentionProperty(classesDir string) (bool, error) {
+	for _, pattern := range profileSpecificConfigGlobs {
+		matches, err := filepath.Glob(filepath.Join(classesDir, pattern))
+		if err != nil {
+			return false, fmt.Errorf("unable to look for %s in %s\n%w", pattern, classesDir, err)
+		}
+
+		for _, match := range matches {
+			info, err := os.Stat(match)
+			if err != nil {
+				return false, fmt.Errorf("unable to stat %s\n%w", match, err)
+			}
+			if info.IsDir() {
+				continue
+			}
+
+			switch strings.ToLower(filepath.Ext(match)) {
+			case ".properties":
+				b, err := os.ReadFile(match)
+				if err != nil {
+					return false, fmt.Errorf("unable to read %s\n%w", match, err)
+				}
+				p, err := properties.Load(b, properties.UTF8)
+				if err != nil {
+					return false, fmt.Errorf("unable to parse %s\n%w", match, err)
+				}
+				if _, found := p.Get(VirtualThreadsProperty); found {
+					return true, nil
+				}
+			case ".yml", ".yaml":
+				f, err := os.Open(match)
+				if err != nil {
+					return false, fmt.Errorf("unable to open %s\n%w", match, err)
+				}
+				decoder := yaml.NewDecoder(f)
+				for {
+					var document interface{}
+					err := decoder.Decode(&document)
+					if errors.Is(err, io.EOF) {
+						break
+					}
+					if err != nil {
+						_ = f.Close()
+						return false, fmt.Errorf("unable to parse %s\n%w", match, err)
+					}
+					if yamlNodeMentionsProperty(document, "") {
+						_ = f.Close()
+						return true, nil
+					}
+				}
+				_ = f.Close()
+			}
+		}
+	}
+
+	return false, nil
+}
+
+// yamlNodeMentionsProperty recursively searches a decoded YAML tree for VirtualThreadsProperty,
+// matching both nested mappings (spring -> threads -> virtual -> enabled) and keys that are already
+// dotted in the source. Unlike the decision logic for the base configuration files, gated documents
+// are scanned here as well: the question is whether anything might change the answer, not what it
+// says.
+func yamlNodeMentionsProperty(node interface{}, prefix string) bool {
+	path := func(key string) string {
+		if prefix == "" {
+			return key
+		}
+		return prefix + "." + key
+	}
+
+	switch typed := node.(type) {
+	case map[string]interface{}:
+		for key, child := range typed {
+			candidate := path(key)
+			if candidate == VirtualThreadsProperty || yamlNodeMentionsProperty(child, candidate) {
+				return true
+			}
+		}
+	case map[interface{}]interface{}:
+		for key, child := range typed {
+			candidate := path(fmt.Sprint(key))
+			if candidate == VirtualThreadsProperty || yamlNodeMentionsProperty(child, candidate) {
+				return true
+			}
+		}
+	case []interface{}:
+		for _, child := range typed {
+			if yamlNodeMentionsProperty(child, prefix) {
+				return true
+			}
 		}
 	}
 

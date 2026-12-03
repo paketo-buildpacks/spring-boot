@@ -435,5 +435,39 @@ func testWebApplicationTypeResolver(t *testing.T, context spec.G, it spec.S) {
 			}
 		})
 
+		it("treats a mention in any profile-specific configuration file as unknown", func() {
+			// An unrelated profile file must not affect the decision.
+			Expect(detect(map[string]string{
+				"application.properties":            "spring.threads.virtual.enabled=true\n",
+				"application-production.properties": "server.port=8443\n",
+			})).To(BeTrue())
+
+			Expect(detect(map[string]string{
+				"application.properties": "spring.threads.virtual.enabled=true\n",
+				"application-dev.yml":    "spring:\n  threads:\n    virtual:\n      enabled: false\n",
+			})).To(BeFalse())
+
+			Expect(detect(map[string]string{
+				"application.properties": "spring.threads.virtual.enabled=true\n",
+				"application-prod.yaml":  "spring.threads.virtual.enabled: true\n",
+			})).To(BeFalse())
+
+			// Mentions inside profile-gated documents of a profile file count as well.
+			Expect(detect(map[string]string{
+				"application.properties": "spring.threads.virtual.enabled=true\n",
+				"application-extra.yml":  "---\nspring:\n  config:\n    activate:\n      on-profile: metrics\n  threads:\n    virtual:\n      enabled: false\n",
+			})).To(BeFalse())
+
+			// A mention only found in a profile file disables even though the base files stay silent.
+			Expect(detect(map[string]string{
+				"application-dev.properties": "spring.threads.virtual.enabled=true\n",
+			})).To(BeFalse())
+
+			// Anything that cannot be inspected counts as unknown too.
+			Expect(detect(map[string]string{
+				"application.properties": "spring.threads.virtual.enabled=true\n",
+				"application-broken.yml": "spring:\n  threads: [\n",
+			})).To(BeFalse())
+		})
 	})
 }

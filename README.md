@@ -33,7 +33,7 @@ The buildpack will do the following:
       * Contributes application slices as defined by the layer's index
     * If the application is a reactive web application
       * Configures `$BPL_JVM_THREAD_COUNT` to 50
-    * If the application is a servlet web application running on Java 21 or newer AND `spring.threads.virtual.enabled` is configured as `true` literally in `<APPLICATION_CLASSES>/application.properties`, `application.yml` or `application.yaml` (profile-conditional configuration is not detected)
+    * If the application is a servlet web application running on Java 21 or newer AND `spring.threads.virtual.enabled` is configured as `true` literally in `<APPLICATION_CLASSES>/application.properties`, `application.yml` or `application.yaml` (mentions in profile-specific files and profile-conditional documents are treated as unknown)
       * Configures `$BPL_JVM_THREAD_COUNT` to 50
     * If the application is AOT instrumented (presence of `META-INF/native-image` folder) AND `BP_SPRING_AOT_ENABLED` is set to `true`
       * set `BPL_SPRING_AOT_ENABLED` to true
