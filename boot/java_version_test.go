@@ -4,6 +4,7 @@ import (
 	"errors"
 	"io"
 	"os"
+	"path/filepath"
 	"testing"
 
 	. "github.com/onsi/gomega"
@@ -123,5 +124,60 @@ OpenJDK 64-Bit Server VM (build 17.0.1-ea+12, mixed mode, sharing)`,
 		_, err := boot.JavaMajorVersionFromJRE(executor)
 		Expect(err).To(HaveOccurred())
 		Expect(err.Error()).To(ContainSubstring("java -version produced no output"))
+	})
+
+	mkContributedLayer := func(tb *testing.T, layersDir, rel, body string) {
+		tb.Helper()
+		sub := NewWithT(tb)
+		path := filepath.Join(layersDir, rel)
+		sub.Expect(os.MkdirAll(filepath.Dir(path), 0o755)).To(Succeed())
+		sub.Expect(os.WriteFile(path, []byte(body), 0o644)).To(Succeed())
+	}
+
+	layerMetadata := func(version string) string {
+		if version == "" {
+			return "[metadata]\nsha256 = \"abc123\"\n"
+		}
+		return "[metadata]\nsha256 = \"abc123\"\nversion = \"" + version + "\"\n"
+	}
+
+	it("prefers contributed runtime JRE metadata over any build JDK", func() {
+		layers := t.TempDir()
+		mkContributedLayer(t, layers, "paketo-buildpacks_bellsoft-liberica/jre.toml", layerMetadata("21.0.5"))
+		mkContributedLayer(t, layers, "paketo-buildpacks_bellsoft-liberica/jdk.toml", layerMetadata("17.0.9"))
+
+		major, err := boot.JavaMajorVersionFromContribution(layers)
+		Expect(err).NotTo(HaveOccurred())
+		// consumed from published layer metadata; the older build JDK is never preferred
+		Expect(major).To(Equal(21))
+	})
+
+	it("skips unusable metadata and keeps scanning contributed layers", func() {
+		layers := t.TempDir()
+		mkContributedLayer(t, layers, "alpha/jre.toml", "[[metadata\n")                   // malformed TOML
+		mkContributedLayer(t, layers, "bravo/jre.toml", layerMetadata(""))                // missing version key
+		mkContributedLayer(t, layers, "charlie/jre.toml", layerMetadata("not-a-version")) // unparsable value
+		mkContributedLayer(t, layers, "delta/jre.toml", layerMetadata("1.8.0_402-b07"))
+
+		major, err := boot.JavaMajorVersionFromContribution(layers)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(major).To(Equal(8)) // legacy 1.x scheme honoured; scan advanced past broken candidates
+
+		allBroken := t.TempDir()
+		mkContributedLayer(t, allBroken, "alpha/jre.toml", "[[metadata\n")
+		major, err = boot.JavaMajorVersionFromContribution(allBroken)
+		Expect(err).To(HaveOccurred())
+		Expect(major).To(Equal(-1)) // nothing usable => support unknown, never a guess
+	})
+
+	it("reports support unknown when nothing usable was contributed", func() {
+		layers := t.TempDir()
+		mkContributedLayer(t, layers, "vendor/jdk-overlay.toml", layerMetadata("21.0.5")) // not a <layer>.toml we own
+		Expect(os.MkdirAll(filepath.Join(layers, "blank-buildpack"), 0o755)).To(Succeed())
+
+		major, err := boot.JavaMajorVersionFromContribution(layers)
+		Expect(err).To(HaveOccurred())
+		Expect(err.Error()).To(ContainSubstring(layers))
+		Expect(major).To(Equal(-1))
 	})
 }
