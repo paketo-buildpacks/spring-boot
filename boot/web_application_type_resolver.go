@@ -86,7 +86,8 @@ type result struct {
 	value []string
 }
 
-func NewWebApplicationResolver(classes string, lib string) (WebApplicationTypeResolver, error) {
+// layersDir is the directory holding the layers of every buildpack, used when CNB_LAYERS_DIR is unset.
+func NewWebApplicationResolver(classes string, lib string, layersDir string) (WebApplicationTypeResolver, error) {
 	w := WebApplicationTypeResolver{
 		Classes: make(map[string]interface{}),
 	}
@@ -164,7 +165,7 @@ func NewWebApplicationResolver(classes string, lib string) (WebApplicationTypeRe
 	}
 
 	if detectVirtualThreadsRequested(classes) {
-		root, rootErr := sharedLayersRoot()
+		root, rootErr := sharedLayersRoot(layersDir)
 		var javaMajor int
 		if rootErr == nil {
 			javaMajor, rootErr = JavaMajorVersionFromContribution(root)

@@ -57,7 +57,7 @@ func testWebApplicationTypeResolver(t *testing.T, context spec.G, it spec.S) {
 		}
 
 		it("no indicators", func() {
-			w, err := boot.NewWebApplicationResolver(path, path)
+			w, err := boot.NewWebApplicationResolver(path, path, "")
 			Expect(err).NotTo(HaveOccurred())
 
 			Expect(w.Resolve()).To(Equal(boot.None))
@@ -66,7 +66,7 @@ func testWebApplicationTypeResolver(t *testing.T, context spec.G, it spec.S) {
 		it("WebFluxIndicator", func() {
 			Touch(boot.WebFluxIndicatorClass)
 
-			w, err := boot.NewWebApplicationResolver(path, path)
+			w, err := boot.NewWebApplicationResolver(path, path, "")
 			Expect(err).NotTo(HaveOccurred())
 
 			Expect(w.Resolve()).To(Equal(boot.Reactive))
@@ -76,7 +76,7 @@ func testWebApplicationTypeResolver(t *testing.T, context spec.G, it spec.S) {
 			Touch(boot.WebFluxIndicatorClass)
 			Touch(boot.WebMVCIndicatorClass)
 
-			w, err := boot.NewWebApplicationResolver(path, path)
+			w, err := boot.NewWebApplicationResolver(path, path, "")
 			Expect(err).NotTo(HaveOccurred())
 
 			Expect(w.Resolve()).To(Equal(boot.None))
@@ -86,7 +86,7 @@ func testWebApplicationTypeResolver(t *testing.T, context spec.G, it spec.S) {
 			Touch(boot.WebFluxIndicatorClass)
 			Touch(boot.JerseyIndicatorClass)
 
-			w, err := boot.NewWebApplicationResolver(path, path)
+			w, err := boot.NewWebApplicationResolver(path, path, "")
 			Expect(err).NotTo(HaveOccurred())
 
 			Expect(w.Resolve()).To(Equal(boot.None))
@@ -96,7 +96,7 @@ func testWebApplicationTypeResolver(t *testing.T, context spec.G, it spec.S) {
 			Touch(boot.JavaxServlet)
 			Touch(boot.ConfigurableWebApplicationContextIndicatorClass)
 
-			w, err := boot.NewWebApplicationResolver(path, path)
+			w, err := boot.NewWebApplicationResolver(path, path, "")
 			Expect(err).NotTo(HaveOccurred())
 
 			Expect(w.Resolve()).To(Equal(boot.Servlet))
@@ -106,7 +106,7 @@ func testWebApplicationTypeResolver(t *testing.T, context spec.G, it spec.S) {
 			Touch(boot.JakartaServlet)
 			Touch(boot.ConfigurableWebApplicationContextIndicatorClass)
 
-			w, err := boot.NewWebApplicationResolver(path, path)
+			w, err := boot.NewWebApplicationResolver(path, path, "")
 			Expect(err).NotTo(HaveOccurred())
 
 			Expect(w.Resolve()).To(Equal(boot.Servlet))
@@ -116,7 +116,7 @@ func testWebApplicationTypeResolver(t *testing.T, context spec.G, it spec.S) {
 			Touch(boot.JakartaServlet)
 			Touch(boot.JavaxServlet)
 
-			w, err := boot.NewWebApplicationResolver(path, path)
+			w, err := boot.NewWebApplicationResolver(path, path, "")
 			Expect(err).NotTo(HaveOccurred())
 
 			Expect(w.Resolve()).To(Equal(boot.None))
@@ -139,7 +139,7 @@ func testWebApplicationTypeResolver(t *testing.T, context spec.G, it spec.S) {
 		}
 
 		it("no indicators", func() {
-			w, err := boot.NewWebApplicationResolver(path, path)
+			w, err := boot.NewWebApplicationResolver(path, path, "")
 			Expect(err).NotTo(HaveOccurred())
 
 			Expect(w.Resolve()).To(Equal(boot.None))
@@ -148,7 +148,7 @@ func testWebApplicationTypeResolver(t *testing.T, context spec.G, it spec.S) {
 		it("WebFluxIndicator", func() {
 			Copy("webfluxindicator.jar")
 
-			w, err := boot.NewWebApplicationResolver(path, path)
+			w, err := boot.NewWebApplicationResolver(path, path, "")
 			Expect(err).NotTo(HaveOccurred())
 
 			Expect(w.Resolve()).To(Equal(boot.Reactive))
@@ -157,7 +157,7 @@ func testWebApplicationTypeResolver(t *testing.T, context spec.G, it spec.S) {
 		it("WebFluxIndicator, WebMVCIndicator", func() {
 			Copy("webfluxindicatorwebmvcindicator.jar")
 
-			w, err := boot.NewWebApplicationResolver(path, path)
+			w, err := boot.NewWebApplicationResolver(path, path, "")
 			Expect(err).NotTo(HaveOccurred())
 
 			Expect(w.Resolve()).To(Equal(boot.None))
@@ -166,7 +166,7 @@ func testWebApplicationTypeResolver(t *testing.T, context spec.G, it spec.S) {
 		it("WebFluxIndicator, JerseyIndicator", func() {
 			Copy("webfluxindicatorjerseyindicator.jar")
 
-			w, err := boot.NewWebApplicationResolver(path, path)
+			w, err := boot.NewWebApplicationResolver(path, path, "")
 			Expect(err).NotTo(HaveOccurred())
 
 			Expect(w.Resolve()).To(Equal(boot.None))
@@ -175,7 +175,7 @@ func testWebApplicationTypeResolver(t *testing.T, context spec.G, it spec.S) {
 		it("ServletIndicatorClasses", func() {
 			Copy("servletindicators.jar")
 
-			w, err := boot.NewWebApplicationResolver(path, path)
+			w, err := boot.NewWebApplicationResolver(path, path, "")
 			Expect(err).NotTo(HaveOccurred())
 
 			Expect(w.Resolve()).To(Equal(boot.Servlet))
@@ -184,7 +184,7 @@ func testWebApplicationTypeResolver(t *testing.T, context spec.G, it spec.S) {
 		it("ServletIndicatorClasses Jakarta", func() {
 			Copy("servletindicators-jakarta.jar")
 
-			w, err := boot.NewWebApplicationResolver(path, path)
+			w, err := boot.NewWebApplicationResolver(path, path, "")
 			Expect(err).NotTo(HaveOccurred())
 
 			Expect(w.Resolve()).To(Equal(boot.Servlet))
@@ -193,7 +193,7 @@ func testWebApplicationTypeResolver(t *testing.T, context spec.G, it spec.S) {
 		it("did not go well", func() {
 			Copy("not-a-jar.jar")
 
-			_, err := boot.NewWebApplicationResolver(path, path)
+			_, err := boot.NewWebApplicationResolver(path, path, "")
 			Expect(err).To(HaveOccurred())
 		})
 	})
@@ -217,7 +217,7 @@ func testWebApplicationTypeResolver(t *testing.T, context spec.G, it spec.S) {
 			for name, fileContents := range contents {
 				Expect(os.WriteFile(filepath.Join(dir, name), []byte(fileContents), 0o644)).To(Succeed())
 			}
-			w, err := boot.NewWebApplicationResolver(dir, dir)
+			w, err := boot.NewWebApplicationResolver(dir, dir, "")
 			Expect(err).NotTo(HaveOccurred())
 			return w
 		}
@@ -406,6 +406,43 @@ func testWebApplicationTypeResolver(t *testing.T, context spec.G, it spec.S) {
 
 			Expect(detect(map[string]string{
 				"application.yml":  "spring.threads.virtual.enabled: tru3\n",
+				"application.yaml": "spring.threads.virtual.enabled: true\n",
+			})).To(BeFalse())
+		})
+
+		it("does not defer to YAML when application.properties holds references the library cannot expand", func() {
+			yml := "spring.threads.virtual.enabled: true\n"
+
+			Expect(detect(map[string]string{
+				"application.properties": "spring.threads.virtual.enabled=false\na=${a}\n",
+				"application.yml":        yml,
+			})).To(BeFalse())
+
+			Expect(detect(map[string]string{
+				"application.properties": "spring.threads.virtual.enabled=false\nx=${unclosed\n",
+				"application.yml":        yml,
+			})).To(BeFalse())
+
+			// an unrelated placeholder does not hide a literal true
+			Expect(detect(map[string]string{
+				"application.properties": "spring.threads.virtual.enabled=true\ndb=${DB_URL:jdbc:x}\n",
+			})).To(BeTrue())
+
+			// a placeholder as the value is resolved at runtime, so it is unknown here
+			Expect(detect(map[string]string{
+				"application.properties": "spring.threads.virtual.enabled=${VT:true}\n",
+				"application.yml":        yml,
+			})).To(BeFalse())
+		})
+
+		it("does not defer to a lower precedence file when a base file cannot be parsed", func() {
+			Expect(detect(map[string]string{
+				"application.properties": "spring.threads.virtual.enabled=false\nbroken=\\u12\n",
+				"application.yml":        "spring.threads.virtual.enabled: true\n",
+			})).To(BeFalse())
+
+			Expect(detect(map[string]string{
+				"application.yml":  "spring:\n  threads: [unclosed\n",
 				"application.yaml": "spring.threads.virtual.enabled: true\n",
 			})).To(BeFalse())
 		})

@@ -50,6 +50,10 @@ func NewWebApplicationType(applicationPath string, resolver WebApplicationTypeRe
 
 	expected := make(map[string]interface{}, 1)
 	expected["files"] = calculateHash(files)
+	// the JVM version can change while the application files do not, so the decision is part of the key
+	if resolver.VirtualThreads {
+		expected["virtual-threads"] = true
+	}
 
 	contributor := libpak.NewLayerContributor(
 		"Web Application Type",

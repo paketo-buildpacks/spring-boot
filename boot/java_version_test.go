@@ -180,4 +180,14 @@ OpenJDK 64-Bit Server VM (build 17.0.1-ea+12, mixed mode, sharing)`,
 		Expect(err.Error()).To(ContainSubstring(layers))
 		Expect(major).To(Equal(-1))
 	})
+
+	it("reads the version from the JRE layer metadata as libjvm writes it", func() {
+		layers := t.TempDir()
+		mkContributedLayer(t, layers, "paketo-buildpacks_bellsoft-liberica/jre.toml",
+			"[types]\nlaunch = true\n\n[metadata]\ncert-file = \"x\"\n\n[metadata.dependency]\nid = \"jre\"\nversion = \"21.0.13\"\n")
+
+		major, err := boot.JavaMajorVersionFromContribution(layers)
+		Expect(err).NotTo(HaveOccurred())
+		Expect(major).To(Equal(21))
+	})
 }
