@@ -125,7 +125,7 @@ func profileSpecificFilesMentionProperty(classesDir string) (bool, error) {
 				if err != nil {
 					return false, fmt.Errorf("unable to read %s\n%w", match, err)
 				}
-				p, err := properties.Load(b, properties.UTF8)
+				p, err := loadProperties(b)
 				if err != nil {
 					return false, fmt.Errorf("unable to parse %s\n%w", match, err)
 				}
@@ -214,9 +214,10 @@ func propertiesFileVirtualThreadsSetting(path string) (bool, bool) {
 		return false, false
 	}
 
-	p, err := properties.Load(b, properties.UTF8)
+	p, err := loadProperties(b)
 	if err != nil {
-		return false, false
+		// the file exists but cannot be parsed: settle on disabled instead of deferring to YAML
+		return false, true
 	}
 
 	value, found := p.Get(VirtualThreadsProperty)
@@ -252,7 +253,7 @@ func yamlFileVirtualThreadsSetting(path string) (bool, bool) {
 			if errors.Is(err, io.EOF) {
 				break
 			}
-			return false, false
+			return false, true
 		}
 		if document == nil {
 			continue
@@ -315,6 +316,13 @@ func profileConditionalDocument(flat map[string]interface{}) bool {
 		}
 	}
 	return false
+}
+
+// loadProperties parses without expanding ${...} references: Spring resolves those against sources
+// the buildpack cannot see, and expansion makes the library reject files that Spring accepts.
+func loadProperties(b []byte) (*properties.Properties, error) {
+	l := properties.Loader{Encoding: properties.UTF8, DisableExpansion: true}
+	return l.LoadBytes(b)
 }
 
 // booleanValue accepts the textual boolean spellings that Spring Boot converts to true and false,

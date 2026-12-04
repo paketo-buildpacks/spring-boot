@@ -126,4 +126,15 @@ func testWebApplicationType(t *testing.T, context spec.G, it spec.S) {
 		Expect(layer.LaunchEnvironment["BPL_JVM_THREAD_COUNT.default"]).To(Equal("50"))
 	})
 
+	it("makes the virtual threads decision part of the layer cache key", func() {
+		without, err := boot.NewWebApplicationType(ctx.Layers.Path, boot.WebApplicationTypeResolver{})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(without.LayerContributor.ExpectedMetadata).NotTo(HaveKey("virtual-threads"))
+
+		// same application files, different JVM: the layer must not be reused
+		with, err := boot.NewWebApplicationType(ctx.Layers.Path, boot.WebApplicationTypeResolver{VirtualThreads: true})
+		Expect(err).NotTo(HaveOccurred())
+		Expect(with.LayerContributor.ExpectedMetadata).To(HaveKeyWithValue("virtual-threads", true))
+	})
+
 }

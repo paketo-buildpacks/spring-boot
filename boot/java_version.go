@@ -21,6 +21,10 @@ import (
 type contributedLayer struct {
 	Metadata struct {
 		Version string `toml:"version"`
+		// libjvm nests the JRE dependency one level down
+		Dependency struct {
+			Version string `toml:"version"`
+		} `toml:"dependency"`
 	} `toml:"metadata"`
 }
 
@@ -29,8 +33,12 @@ var javaVersionPattern = regexp.MustCompile(`(?i)\bversion\s+"([^"]+)"`)
 // sharedLayersRoot returns the CNB layers root that sibling runtimes publish their layer
 // metadata under. The lifecycle always exports CNB_LAYERS_DIR for build steps; an unset value
 // is a hard environment error rather than something to guess at.
-func sharedLayersRoot() (string, error) {
+func sharedLayersRoot(fallback string) (string, error) {
 	root := os.Getenv("CNB_LAYERS_DIR")
+	if root == "" {
+		// not exported for buildpack API 0.7, which this buildpack declares
+		root = fallback
+	}
 	if root == "" {
 		return "", errors.New("CNB_LAYERS_DIR is not set")
 	}
@@ -53,10 +61,17 @@ func JavaMajorVersionFromContribution(layersDir string) (int, error) {
 		matches, _ := filepath.Glob(layout)
 		for _, match := range matches {
 			var layer contributedLayer
-			if _, err := toml.DecodeFile(match, &layer); err != nil || layer.Metadata.Version == "" {
+			if _, err := toml.DecodeFile(match, &layer); err != nil {
 				continue
 			}
-			major, err := javaMajorFromVersion(layer.Metadata.Version)
+			version := layer.Metadata.Dependency.Version
+			if version == "" {
+				version = layer.Metadata.Version
+			}
+			if version == "" {
+				continue
+			}
+			major, err := javaMajorFromVersion(version)
 			if err != nil {
 				continue
 			}

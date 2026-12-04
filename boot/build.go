@@ -320,7 +320,7 @@ func (b Build) Build(context libcnb.BuildContext) (libcnb.BuildResult, error) {
 	if !ok {
 		return libcnb.BuildResult{}, fmt.Errorf("manifest does not contain Spring-Boot-Classes")
 	}
-	wr, err := NewWebApplicationResolver(classes, lib)
+	wr, err := NewWebApplicationResolver(classes, lib, filepath.Dir(context.Layers.Path))
 	if err != nil {
 		return libcnb.BuildResult{}, fmt.Errorf("unable to create WebApplicationTypeResolver\n%w", err)
 	}
