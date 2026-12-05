@@ -108,7 +108,7 @@ jobs:
       contents: write # create and update the draft release
     services:
       registry:
-        image: registry:3@sha256:82f6ff4a7f982960c8aa51617fea3aabc485df6e55cce80d22deb1de36f1bc3c
+        image: registry:3@sha256:3d683d38ac272651b7f2e22baa937a06a397720efbd015150c593c642b2de986
         ports:
           - 5000:5000
 
@@ -358,7 +358,7 @@ jobs:
     if: ${{ needs.unit.outputs.multi == 'true' }}
     services:
       registry:
-        image: registry:3@sha256:82f6ff4a7f982960c8aa51617fea3aabc485df6e55cce80d22deb1de36f1bc3c
+        image: registry:3@sha256:3d683d38ac272651b7f2e22baa937a06a397720efbd015150c593c642b2de986
         ports:
           - 5000:5000
     strategy:
