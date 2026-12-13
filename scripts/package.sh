@@ -186,7 +186,7 @@ function buildpackage::create::individual() {
   local args=()
   while IFS= read -r name; do
     args+=(
-      --buildpack-id "paketo-buildpacks/${name}@${version}"
+      --buildpack-id "paketo-buildpacks/${name}@$(util::implementation::version "${ROOT_DIR}" "${name}" "${version}")"
       "--${artifact_flag}" "${name}"
     )
   done < <(jq -r --arg combined "${combined}" '.buildpacks[].name | select(. != $combined)' <<< "${config}")

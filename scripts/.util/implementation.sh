@@ -49,7 +49,7 @@ function util::implementation::config() {
     combined: (.combined // $name),
     integration: (if has("integration") then .integration else true end),
     "libpak-tools": (."libpak-tools" // null),
-    buildpacks: ((.buildpacks // []) | map({name: .name, image: (.image // .name)}))
+    buildpacks: ((.buildpacks // []) | map({name: .name, image: (.image // .name), "major-offset": (."major-offset" // 0)}))
   }' "${path}"
 }
 
@@ -86,6 +86,20 @@ function util::implementation::image() {
 
   util::implementation::config "${root}" \
     | jq -r --arg name "${name}" '.buildpacks[] | select(.name == $name) | .image'
+}
+
+# Prints the version a buildpack is packaged and published with: the release
+# version with the buildpack's "major-offset" added to its major.
+function util::implementation::version() {
+  local root name version offset
+  root="${1}"
+  name="${2}"
+  version="${3}"
+
+  offset="$(util::implementation::config "${root}" \
+    | jq -r --arg name "${name}" '.buildpacks[] | select(.name == $name) | ."major-offset" // 0')"
+
+  printf '%s.%s' "$(( ${version%%.*} + ${offset:-0} ))" "${version#*.}"
 }
 
 function util::implementation::asset-suffix() {
