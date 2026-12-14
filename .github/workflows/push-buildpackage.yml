@@ -18,7 +18,7 @@ permissions:
 jobs:
   prepare:
     name: Read Buildpack List
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       buildpacks: ${{ steps.config.outputs.buildpacks }}
       multi: ${{ steps.config.outputs.multi }}
@@ -38,7 +38,7 @@ jobs:
 
   push:
     name: Push
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: prepare
     strategy:
       matrix:
@@ -156,7 +156,7 @@ jobs:
         password: ${{ env.GCR_PASSWORD }}
         registry: ${{ env.GCR_REGISTRY }}
 
-    - uses: buildpacks/github-actions/setup-tools@50b58314ff7858c48496a3fee25308c8a18eae79 # v6.2.3
+    - uses: buildpacks/github-actions/setup-tools@3d42c111a89b2059e8983a62f5c8203d02fe172e # v6.3.0
     - name: Push to DockerHub
       if: ${{  steps.parse_configs.outputs.push_to_dockerhub == 'true' }}
       id: push
@@ -223,7 +223,7 @@ jobs:
 
   failure:
     name: Alert on Failure
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: [prepare, push]
     if: ${{ always() && (needs.prepare.result == 'failure' || needs.push.result == 'failure') }}
     permissions:
