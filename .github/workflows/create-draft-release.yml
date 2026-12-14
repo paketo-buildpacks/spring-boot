@@ -22,7 +22,7 @@ permissions:
 jobs:
   unit:
     name: Unit Tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     outputs:
       builders: ${{ steps.builders.outputs.builders }}
       integration: ${{ steps.config.outputs.integration }}
@@ -54,7 +54,7 @@ jobs:
 
   integration:
     name: Integration Tests
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: unit
     if: ${{ needs.unit.outputs.integration == 'true' }}
     permissions:
@@ -101,14 +101,14 @@ jobs:
   # Standard implementation: one buildpack, packaged with jam/pack.
   release:
     name: Release
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: [unit, integration]
     if: ${{ needs.unit.outputs.multi != 'true' }}
     permissions:
       contents: write # create and update the draft release
     services:
       registry:
-        image: registry:3@sha256:66d78699d82f4e3d727920a71d4eea2fca96629a9179a92e3e5374c93283fdf5
+        image: registry:3@sha256:478f5cb50b0be69cec368703677c25cfc92f69b47dc35ad0d79f797f461f00d2
         ports:
           - 5000:5000
 
@@ -271,7 +271,7 @@ jobs:
   # Multi-implementation: a combined buildpack plus one per component.
   release-prep:
     name: Release Prep (multi)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: [unit, integration]
     if: ${{ always() && needs.unit.outputs.multi == 'true' && needs.unit.result == 'success' && (needs.integration.result == 'success' || needs.integration.result == 'skipped') }}
     permissions:
@@ -353,12 +353,12 @@ jobs:
 
   generate-notes:
     name: Generate Release Notes (${{ matrix.buildpack }})
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: [unit, release-prep]
     if: ${{ needs.unit.outputs.multi == 'true' }}
     services:
       registry:
-        image: registry:3@sha256:66d78699d82f4e3d727920a71d4eea2fca96629a9179a92e3e5374c93283fdf5
+        image: registry:3@sha256:478f5cb50b0be69cec368703677c25cfc92f69b47dc35ad0d79f797f461f00d2
         ports:
           - 5000:5000
     strategy:
@@ -459,7 +459,7 @@ jobs:
 
   release-multi:
     name: Release (multi)
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: [unit, release-prep, generate-notes]
     if: ${{ needs.unit.outputs.multi == 'true' }}
     permissions:
@@ -548,7 +548,7 @@ jobs:
 
   failure:
     name: Alert on Failure
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-26.04
     needs: [unit, integration, release, release-prep, generate-notes, release-multi]
     if: ${{ always() && (needs.unit.result == 'failure' || needs.integration.result == 'failure' || needs.release.result == 'failure' || needs.release-prep.result == 'failure' || needs.generate-notes.result == 'failure' || needs.release-multi.result == 'failure') }}
     permissions:
